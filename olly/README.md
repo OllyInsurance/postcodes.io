@@ -11,7 +11,7 @@ Load or refresh (live insert, no restart; existing codes are kept):
 
     curl -sL -o on.zip "https://api.os.uk/downloads/v1/products/OpenNames/downloads?area=GB&format=CSV&redirect"
     unzip -q on.zip -d on
-    python3 olly/opennames_extract.py on all.tsv "$(python3 -c 'print(",".join(...))')"   # types: see below
+    python3 olly/opennames_extract.py on all.tsv "-Postcode,Section Of Named Road,Section Of Numbered Road"
     (sed '/\\copy/q' olly/opennames_load.sql; cat all.tsv; echo '\.'; sed '1,/\\copy/d' olly/opennames_load.sql) \
       | docker exec -i olly-postcode-db psql -U postcodesio -d postcodesiodb -q
 
