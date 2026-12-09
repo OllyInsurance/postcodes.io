@@ -82,6 +82,19 @@ export const search = async ({
   return fuzzySearch(searchTerm, clampedLimit);
 };
 
+// Olly fork: places also hold every OS Open Names type (stations, roads, water,
+// woodland...), so a bare word like "water" would list streams before towns.
+// Rank settlements first, then stations and transport, then roads, then the rest.
+const TIER = `CASE
+  WHEN local_type = 'City' THEN 0
+  WHEN local_type = 'Town' THEN 1
+  WHEN local_type IN ('Suburban Area', 'Village', 'Other Settlement') THEN 2
+  WHEN local_type = 'Hamlet' THEN 3
+  WHEN local_type IN ('Railway Station', 'Bus Station', 'Coach Station', 'Bus Station,Coach Station',
+    'Airport', 'Passenger Ferry Terminal', 'Vehicular Ferry Terminal', 'Port Consisting of Docks and Nautical Berthing') THEN 4
+  WHEN local_type IN ('Named Road', 'Numbered Road') THEN 5
+  ELSE 6 END`;
+
 const termsSearch = async (
   name: string,
   limit: number
@@ -93,10 +106,10 @@ const termsSearch = async (
       FROM public.places
       WHERE name_1_search_ts @@ phraseto_tsquery('simple', $1)
         OR name_2_search_ts @@ phraseto_tsquery('simple', $1)
-      ORDER BY GREATEST(
+      ORDER BY ${TIER}, GREATEST(
         ts_rank_cd(name_1_search_ts, phraseto_tsquery('simple', $1), 1),
         coalesce(ts_rank_cd(name_2_search_ts, phraseto_tsquery('simple', $1), 1), 0)
-      ) DESC
+      ) DESC, length(name_1_search)
       LIMIT $2
     `,
     values: [name, limit],
@@ -116,6 +129,7 @@ const prefixSearch = async (
       SELECT ${SELECT_COLUMNS}
       FROM public.places
       WHERE name_1_search ~ $1 OR name_2_search ~ $1
+      ORDER BY ${TIER}, length(name_1_search)
       LIMIT $2
     `,
     values: [regex, limit],
@@ -138,7 +152,10 @@ const fuzzySearch = async (
         SELECT ${SELECT_COLUMNS}
         FROM public.places
         WHERE name_1_search % $1 OR name_2_search % $1
-        ORDER BY GREATEST(
+        ORDER BY round(GREATEST(
+          similarity(name_1_search, $1),
+          coalesce(similarity(name_2_search, $1), 0)
+        )::numeric, 1) DESC, ${TIER}, GREATEST(
           similarity(name_1_search, $1),
           coalesce(similarity(name_2_search, $1), 0)
         ) DESC
