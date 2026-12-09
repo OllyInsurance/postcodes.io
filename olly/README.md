@@ -18,3 +18,7 @@ Load or refresh (live insert, no restart; existing codes are kept):
 Types loaded: every LOCAL_TYPE in the release except `Postcode`,
 `Section Of Named Road`, `Section Of Numbered Road` (72 of 75 in 2026-10;
 1,197,929 rows, about 2 minutes).
+
+Ranking (`api/app/queries/places.ts`): places in `PREFERRED_REGION` (env, e.g.
+`London`; unset = no bias) first, then by type: city, town, suburb/village,
+hamlet, railway station, other transport, roads, everything else.

@@ -90,10 +90,16 @@ const TIER = `CASE
   WHEN local_type = 'Town' THEN 1
   WHEN local_type IN ('Suburban Area', 'Village', 'Other Settlement') THEN 2
   WHEN local_type = 'Hamlet' THEN 3
-  WHEN local_type IN ('Railway Station', 'Bus Station', 'Coach Station', 'Bus Station,Coach Station',
-    'Airport', 'Passenger Ferry Terminal', 'Vehicular Ferry Terminal', 'Port Consisting of Docks and Nautical Berthing') THEN 4
-  WHEN local_type IN ('Named Road', 'Numbered Road') THEN 5
-  ELSE 6 END`;
+  WHEN local_type = 'Railway Station' THEN 4
+  WHEN local_type IN ('Bus Station', 'Coach Station', 'Bus Station,Coach Station',
+    'Airport', 'Passenger Ferry Terminal', 'Vehicular Ferry Terminal', 'Port Consisting of Docks and Nautical Berthing') THEN 5
+  WHEN local_type IN ('Named Road', 'Numbered Road') THEN 6
+  ELSE 7 END`;
+
+// Olly fork: PREFERRED_REGION (e.g. "London") lists places in that region before
+// the rest of the country. Unset = upstream behaviour (no bias).
+const PREFERRED_REGION = process.env.PREFERRED_REGION?.trim() || null;
+const PREFER = `(region = $3) IS TRUE DESC`;
 
 const termsSearch = async (
   name: string,
@@ -106,13 +112,13 @@ const termsSearch = async (
       FROM public.places
       WHERE name_1_search_ts @@ phraseto_tsquery('simple', $1)
         OR name_2_search_ts @@ phraseto_tsquery('simple', $1)
-      ORDER BY ${TIER}, GREATEST(
+      ORDER BY ${PREFER}, ${TIER}, GREATEST(
         ts_rank_cd(name_1_search_ts, phraseto_tsquery('simple', $1), 1),
         coalesce(ts_rank_cd(name_2_search_ts, phraseto_tsquery('simple', $1), 1), 0)
       ) DESC, length(name_1_search)
       LIMIT $2
     `,
-    values: [name, limit],
+    values: [name, limit, PREFERRED_REGION],
   });
   if (result.rows.length === 0) return null;
   return result.rows;
@@ -129,10 +135,10 @@ const prefixSearch = async (
       SELECT ${SELECT_COLUMNS}
       FROM public.places
       WHERE name_1_search ~ $1 OR name_2_search ~ $1
-      ORDER BY ${TIER}, length(name_1_search)
+      ORDER BY ${PREFER}, ${TIER}, length(name_1_search)
       LIMIT $2
     `,
-    values: [regex, limit],
+    values: [regex, limit, PREFERRED_REGION],
   });
   if (result.rows.length === 0) return null;
   return result.rows;
@@ -155,13 +161,13 @@ const fuzzySearch = async (
         ORDER BY round(GREATEST(
           similarity(name_1_search, $1),
           coalesce(similarity(name_2_search, $1), 0)
-        )::numeric, 1) DESC, ${TIER}, GREATEST(
+        )::numeric, 1) DESC, ${PREFER}, ${TIER}, GREATEST(
           similarity(name_1_search, $1),
           coalesce(similarity(name_2_search, $1), 0)
         ) DESC
         LIMIT $2
       `,
-      values: [unaccent(name), limit],
+      values: [unaccent(name), limit, PREFERRED_REGION],
     });
     if (result.rows.length === 0) return null;
     return result.rows;
